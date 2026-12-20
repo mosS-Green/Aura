@@ -8,7 +8,7 @@ composeBom = "2025.01.01"
 coroutines = "1.9.0"
 palette = "1.0.0"
 xposedApi = "102.0.0"
-xposedService = "102.0.1"
+xposedService = "102.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

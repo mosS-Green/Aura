@@ -1,0 +1,30 @@
+# Device / SystemUI dumps
+systemui_dump/
+*.apk
+*.aab
+*.apks
+*.dex
+*.jar
+!android/gradle/wrapper/gradle-wrapper.jar
+
+# Signing secrets (never commit!)
+*.jks
+*.keystore
+keystore.properties
+
+# Gradle & Android build outputs
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+captures/
+dist/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.log
