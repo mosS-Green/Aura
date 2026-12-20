@@ -54,7 +54,7 @@ class AuraXposedModule : XposedModule() {
     override fun onPackageReady(param: PackageReadyParam) {
         if (!param.isFirstPackage) return
         if (param.packageName != C.TARGET_SYSTEMUI_PACKAGE) return
-        if (param.processName != C.TARGET_SYSTEMUI_PACKAGE) return
+        if (param.applicationInfo.processName != C.TARGET_SYSTEMUI_PACKAGE) return
 
         try {
             loadRemotePreferences()
