@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.aura.aod"
     compileSdk = 37
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "com.aura.aod"
