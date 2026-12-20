@@ -1,0 +1,6 @@
+id=aura_aod_doze_overlay
+name=Aura AOD - Enable Doze AOD Resource Overlay
+version=v0.1.0
+versionCode=1
+author=AuraAOD
+description=Optional KernelSU systemless overlay to enable config_dozeAlwaysOnDisplayAvailable=true ONLY if your ROM sets it to false. Do NOT flash if your ROM already has AOD enabled.

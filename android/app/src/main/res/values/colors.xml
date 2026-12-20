@@ -1,0 +1,5 @@
+<resources>
+    <color name="aura_black">#FF000000</color>
+    <color name="aura_surface">#FF0C0C0F</color>
+    <color name="aura_white">#FFFFFFFF</color>
+</resources>

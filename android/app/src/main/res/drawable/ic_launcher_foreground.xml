@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle OLED ambient aura halo -->
+    <path android:pathData="M54,54m-28,0a28,28 0,1 1,56 0a28,28 0,1 1,-56 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="50"
+                android:centerY="50"
+                android:gradientRadius="32"
+                android:type="radial">
+                <item android:color="#88A020F0" android:offset="0.0" />
+                <item android:color="#444B55FF" android:offset="0.55" />
+                <item android:color="#00000000" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Minimal thin ring -->
+    <path
+        android:pathData="M54,54m-20,0a20,20 0,1 1,40 0a20,20 0,1 1,-40 0"
+        android:strokeWidth="1.2"
+        android:strokeColor="#99FFFFFF" />
+    <!-- Minimal music note glyph -->
+    <path
+        android:pathData="M58,43 L58,59 C58,61.2 56.2,63 54,63 C51.8,63 50,61.2 50,59 C50,56.8 51.8,55 54,55 C55.5,55 56.8,55.8 57.5,57 L57.5,46 L48,48.5 L48,61"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#F0FFFFFF" />
+</vector>

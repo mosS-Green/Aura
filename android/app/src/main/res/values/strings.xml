@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Aura AOD</string>
+    <string name="module_description">Activates real system doze AOD only while music is active and renders an ambient OLED music view inside SystemUI. Scoped strictly to com.android.systemui.</string>
+</resources>

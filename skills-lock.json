@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "lsposed-libxposed": {
+      "commit": "fb610ca0656f236934376c7e8ea38557fcc20bac",
+      "computedHash": "ef2a521a64d19ccd710a4417e937e06febf085477d6ae8dc6ec73d495810a65b",
+      "skillPath": "SKILL.md",
+      "source": "s1ddhants1/lsposed-libxposed",
+      "sourceType": "github"
+    },
+    "mobile-android-design": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "55efd53301a7dedb208b426587aa66672e3450449c59f4729340f5fa1b96f7ff",
+      "skillPath": "plugins/ui-design/skills/mobile-android-design/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Aura Music AOD",
+  "description": "A minimal, ambient music display designed for OLED screens featuring a reactive grainy aura and simulated Always-On Display behavior.",
+  "requestFramePermissions": []
+}

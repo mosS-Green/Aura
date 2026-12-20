@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Optional: used solely when the user explicitly opts in to static lrclib.net lyric lookup -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Signature permission for internal app-only provider operations -->
+    <permission
+        android:name="com.aura.aod.permission.INTERNAL_RENDER"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.aura.aod.permission.INTERNAL_RENDER" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".data.AuraApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:description="@string/module_description"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AuraAOD"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Cross-signature IPC bridge to com.android.systemui.
+            Because SystemUI is platform-signed while this app uses our release key,
+            caller authorization is strictly enforced in code via Binder.getCallingUid():
+            only com.android.systemui (holding MEDIA_CONTENT_CONTROL or STATUS_BAR_SERVICE)
+            or our own UID may invoke call() or openFile().
+        -->
+        <provider
+            android:name=".provider.AuraContentProvider"
+            android:authorities="com.aura.aod.provider"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
+        <!-- XposedProvider is automatically merged by io.github.libxposed:service -->
+    </application>
+</manifest>
