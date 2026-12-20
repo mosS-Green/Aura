@@ -1,5 +1,12 @@
 {
   "skills": {
+    "android-clean-architecture": {
+      "commit": "58749dcbb288910eafe63fe521fe4180beb05596",
+      "computedHash": "b5513d6cf5102d341e1aa93337752a4bcf4862d67cf4570dc1ae746df366c6ba",
+      "skillPath": "skills/android-clean-architecture/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
     "lsposed-libxposed": {
       "commit": "fb610ca0656f236934376c7e8ea38557fcc20bac",
       "computedHash": "ef2a521a64d19ccd710a4417e937e06febf085477d6ae8dc6ec73d495810a65b",
