@@ -20,6 +20,9 @@ data class AuraUiSettings(
     val pauseTimeoutMinutes: Int = C.DEFAULT_PAUSE_TIMEOUT_MINUTES,
     val wakeSleepCycle: Boolean = C.DEFAULT_WAKE_SLEEP_CYCLE,
     val verboseLogs: Boolean = C.DEFAULT_VERBOSE_LOGS,
+    val dynamicAodMode: Boolean = C.DEFAULT_DYNAMIC_AOD_MODE,
+    val showBgAura: Boolean = C.DEFAULT_SHOW_BG_AURA,
+    val showControls: Boolean = C.DEFAULT_SHOW_CONTROLS,
     val aodBrightnessPercent: Int = C.DEFAULT_AOD_BRIGHTNESS_PERCENT,
     val auraIntensityPercent: Int = C.DEFAULT_AURA_INTENSITY_PERCENT,
     val grainPercent: Int = C.DEFAULT_GRAIN_PERCENT,
@@ -27,30 +30,42 @@ data class AuraUiSettings(
     val clock24h: Boolean = C.DEFAULT_CLOCK_24H,
     val showDate: Boolean = C.DEFAULT_SHOW_DATE,
     val showLyrics: Boolean = C.DEFAULT_SHOW_LYRICS,
+    val lyricTextSizeSp: Int = C.DEFAULT_LYRIC_TEXT_SIZE_SP,
+    val lyricStrokeLevel: Int = C.DEFAULT_LYRIC_STROKE_LEVEL,
+    val lyricWidthPercent: Int = C.DEFAULT_LYRIC_WIDTH_PERCENT,
     val showProgress: Boolean = C.DEFAULT_SHOW_PROGRESS,
     val minimalMode: Boolean = C.DEFAULT_MINIMAL_MODE,
     val hideOnSensitive: Boolean = C.DEFAULT_HIDE_ON_SENSITIVE,
     val burnInMaxX: Int = C.DEFAULT_BURN_IN_MAX_X,
     val burnInMaxY: Int = C.DEFAULT_BURN_IN_MAX_Y,
+    val topOffsetDp: Int = C.DEFAULT_TOP_OFFSET_DP,
+    val bottomOffsetDp: Int = C.DEFAULT_BOTTOM_OFFSET_DP,
     val useDynamicColor: Boolean = C.DEFAULT_USE_DYNAMIC_COLOR
 ) {
     fun toRenderOptions(): AuraRenderOptions = AuraRenderOptions(
         brightnessPercent = aodBrightnessPercent,
+        showBgAura = showBgAura,
+        showControls = showControls,
         auraIntensityPercent = auraIntensityPercent,
         grainPercent = grainPercent,
         showClock = showClock,
         clock24h = clock24h,
         showDate = showDate,
         showLyrics = showLyrics,
+        lyricTextSizeSp = lyricTextSizeSp,
+        lyricStrokeLevel = lyricStrokeLevel,
+        lyricWidthPercent = lyricWidthPercent,
         showProgress = showProgress,
         minimalMode = minimalMode,
-        hideOnSensitive = hideOnSensitive
+        hideOnSensitive = hideOnSensitive,
+        topOffsetDp = topOffsetDp,
+        bottomOffsetDp = bottomOffsetDp
     )
 }
 
 /**
  * Persists user settings locally (so the preview UI always works) and mirrors
- * module-facing keys into Vector's RemotePreferences whenever XposedService is bound.
+ * all module-facing keys into Vector's RemotePreferences whenever XposedService is bound.
  */
 class AuraPreferencesRepo private constructor(context: Context) {
 
@@ -85,8 +100,7 @@ class AuraPreferencesRepo private constructor(context: Context) {
     fun syncLocalToRemote(service: XposedService) {
         try {
             val remote = service.getRemotePreferences(C.PREFS_GROUP)
-            val current = _settings.value
-            writeRemoteValues(remote, current)
+            writeRemoteValues(remote, _settings.value)
             AuraLog.d("Synced local Aura settings to Vector RemotePreferences")
         } catch (t: Throwable) {
             AuraLog.warnOnce("remote_sync", "Unable to write RemotePreferences: ${t.message}")
@@ -105,6 +119,9 @@ class AuraPreferencesRepo private constructor(context: Context) {
             pauseTimeoutMinutes = prefs.getInt(C.KEY_PAUSE_TIMEOUT_MINUTES, C.DEFAULT_PAUSE_TIMEOUT_MINUTES),
             wakeSleepCycle = prefs.getBoolean(C.KEY_WAKE_SLEEP_CYCLE, C.DEFAULT_WAKE_SLEEP_CYCLE),
             verboseLogs = prefs.getBoolean(C.KEY_VERBOSE_LOGS, C.DEFAULT_VERBOSE_LOGS),
+            dynamicAodMode = prefs.getBoolean(C.KEY_DYNAMIC_AOD_MODE, C.DEFAULT_DYNAMIC_AOD_MODE),
+            showBgAura = prefs.getBoolean(C.KEY_SHOW_BG_AURA, C.DEFAULT_SHOW_BG_AURA),
+            showControls = prefs.getBoolean(C.KEY_SHOW_CONTROLS, C.DEFAULT_SHOW_CONTROLS),
             aodBrightnessPercent = prefs.getInt(C.KEY_AOD_BRIGHTNESS_PERCENT, C.DEFAULT_AOD_BRIGHTNESS_PERCENT),
             auraIntensityPercent = prefs.getInt(C.KEY_AURA_INTENSITY_PERCENT, C.DEFAULT_AURA_INTENSITY_PERCENT),
             grainPercent = prefs.getInt(C.KEY_GRAIN_PERCENT, C.DEFAULT_GRAIN_PERCENT),
@@ -112,11 +129,16 @@ class AuraPreferencesRepo private constructor(context: Context) {
             clock24h = prefs.getBoolean(C.KEY_CLOCK_24H, C.DEFAULT_CLOCK_24H),
             showDate = prefs.getBoolean(C.KEY_SHOW_DATE, C.DEFAULT_SHOW_DATE),
             showLyrics = prefs.getBoolean(C.KEY_SHOW_LYRICS, C.DEFAULT_SHOW_LYRICS),
+            lyricTextSizeSp = prefs.getInt(C.KEY_LYRIC_TEXT_SIZE_SP, C.DEFAULT_LYRIC_TEXT_SIZE_SP),
+            lyricStrokeLevel = prefs.getInt(C.KEY_LYRIC_STROKE_LEVEL, C.DEFAULT_LYRIC_STROKE_LEVEL),
+            lyricWidthPercent = prefs.getInt(C.KEY_LYRIC_WIDTH_PERCENT, C.DEFAULT_LYRIC_WIDTH_PERCENT),
             showProgress = prefs.getBoolean(C.KEY_SHOW_PROGRESS, C.DEFAULT_SHOW_PROGRESS),
             minimalMode = prefs.getBoolean(C.KEY_MINIMAL_MODE, C.DEFAULT_MINIMAL_MODE),
             hideOnSensitive = prefs.getBoolean(C.KEY_HIDE_ON_SENSITIVE, C.DEFAULT_HIDE_ON_SENSITIVE),
             burnInMaxX = prefs.getInt(C.KEY_BURN_IN_MAX_X, C.DEFAULT_BURN_IN_MAX_X),
             burnInMaxY = prefs.getInt(C.KEY_BURN_IN_MAX_Y, C.DEFAULT_BURN_IN_MAX_Y),
+            topOffsetDp = prefs.getInt(C.KEY_TOP_OFFSET_DP, C.DEFAULT_TOP_OFFSET_DP),
+            bottomOffsetDp = prefs.getInt(C.KEY_BOTTOM_OFFSET_DP, C.DEFAULT_BOTTOM_OFFSET_DP),
             useDynamicColor = prefs.getBoolean(C.KEY_USE_DYNAMIC_COLOR, C.DEFAULT_USE_DYNAMIC_COLOR)
         )
     }
@@ -132,6 +154,9 @@ class AuraPreferencesRepo private constructor(context: Context) {
             .putInt(C.KEY_PAUSE_TIMEOUT_MINUTES, s.pauseTimeoutMinutes)
             .putBoolean(C.KEY_WAKE_SLEEP_CYCLE, s.wakeSleepCycle)
             .putBoolean(C.KEY_VERBOSE_LOGS, s.verboseLogs)
+            .putBoolean(C.KEY_DYNAMIC_AOD_MODE, s.dynamicAodMode)
+            .putBoolean(C.KEY_SHOW_BG_AURA, s.showBgAura)
+            .putBoolean(C.KEY_SHOW_CONTROLS, s.showControls)
             .putInt(C.KEY_AOD_BRIGHTNESS_PERCENT, s.aodBrightnessPercent)
             .putInt(C.KEY_AURA_INTENSITY_PERCENT, s.auraIntensityPercent)
             .putInt(C.KEY_GRAIN_PERCENT, s.grainPercent)
@@ -139,11 +164,16 @@ class AuraPreferencesRepo private constructor(context: Context) {
             .putBoolean(C.KEY_CLOCK_24H, s.clock24h)
             .putBoolean(C.KEY_SHOW_DATE, s.showDate)
             .putBoolean(C.KEY_SHOW_LYRICS, s.showLyrics)
+            .putInt(C.KEY_LYRIC_TEXT_SIZE_SP, s.lyricTextSizeSp)
+            .putInt(C.KEY_LYRIC_STROKE_LEVEL, s.lyricStrokeLevel)
+            .putInt(C.KEY_LYRIC_WIDTH_PERCENT, s.lyricWidthPercent)
             .putBoolean(C.KEY_SHOW_PROGRESS, s.showProgress)
             .putBoolean(C.KEY_MINIMAL_MODE, s.minimalMode)
             .putBoolean(C.KEY_HIDE_ON_SENSITIVE, s.hideOnSensitive)
             .putInt(C.KEY_BURN_IN_MAX_X, s.burnInMaxX)
             .putInt(C.KEY_BURN_IN_MAX_Y, s.burnInMaxY)
+            .putInt(C.KEY_TOP_OFFSET_DP, s.topOffsetDp)
+            .putInt(C.KEY_BOTTOM_OFFSET_DP, s.bottomOffsetDp)
             .putBoolean(C.KEY_USE_DYNAMIC_COLOR, s.useDynamicColor)
             .apply()
     }
@@ -168,9 +198,26 @@ class AuraPreferencesRepo private constructor(context: Context) {
             .putInt(C.KEY_PAUSE_TIMEOUT_MINUTES, s.pauseTimeoutMinutes)
             .putBoolean(C.KEY_WAKE_SLEEP_CYCLE, s.wakeSleepCycle)
             .putBoolean(C.KEY_VERBOSE_LOGS, s.verboseLogs)
+            .putBoolean(C.KEY_DYNAMIC_AOD_MODE, s.dynamicAodMode)
+            .putBoolean(C.KEY_SHOW_BG_AURA, s.showBgAura)
+            .putBoolean(C.KEY_SHOW_CONTROLS, s.showControls)
+            .putInt(C.KEY_AOD_BRIGHTNESS_PERCENT, s.aodBrightnessPercent)
+            .putInt(C.KEY_AURA_INTENSITY_PERCENT, s.auraIntensityPercent)
+            .putInt(C.KEY_GRAIN_PERCENT, s.grainPercent)
+            .putBoolean(C.KEY_SHOW_CLOCK, s.showClock)
+            .putBoolean(C.KEY_CLOCK_24H, s.clock24h)
+            .putBoolean(C.KEY_SHOW_DATE, s.showDate)
+            .putBoolean(C.KEY_SHOW_LYRICS, s.showLyrics)
+            .putInt(C.KEY_LYRIC_TEXT_SIZE_SP, s.lyricTextSizeSp)
+            .putInt(C.KEY_LYRIC_STROKE_LEVEL, s.lyricStrokeLevel)
+            .putInt(C.KEY_LYRIC_WIDTH_PERCENT, s.lyricWidthPercent)
+            .putBoolean(C.KEY_SHOW_PROGRESS, s.showProgress)
+            .putBoolean(C.KEY_MINIMAL_MODE, s.minimalMode)
+            .putBoolean(C.KEY_HIDE_ON_SENSITIVE, s.hideOnSensitive)
             .putInt(C.KEY_BURN_IN_MAX_X, s.burnInMaxX)
             .putInt(C.KEY_BURN_IN_MAX_Y, s.burnInMaxY)
-            .putBoolean(C.KEY_HIDE_ON_SENSITIVE, s.hideOnSensitive)
+            .putInt(C.KEY_TOP_OFFSET_DP, s.topOffsetDp)
+            .putInt(C.KEY_BOTTOM_OFFSET_DP, s.bottomOffsetDp)
             .apply()
     }
 }

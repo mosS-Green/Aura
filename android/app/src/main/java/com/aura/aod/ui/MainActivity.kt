@@ -118,7 +118,7 @@ private fun AuraMainScaffold(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, style = MaterialTheme.typography.bodySmall) }
+                        label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
             }

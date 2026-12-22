@@ -28,6 +28,51 @@ class AodBitmapClient(private val context: Context) {
     private val providerUri: Uri = Uri.parse(C.PROVIDER_URI)
     private val imageUri: Uri = Uri.parse("${C.PROVIDER_URI}/${C.RENDERED_IMAGE_PATH}")
 
+    fun fetchLyricsAsync(
+        artist: String,
+        title: String,
+        onComplete: (LongArray, Array<String>) -> Unit
+    ) {
+        executor.execute {
+            val wakeLock = acquireShortWakeLock()
+            try {
+                val isSecure = try {
+                    keyguardManager?.isDeviceLocked == true && keyguardManager?.isKeyguardSecure == true
+                } catch (_: Throwable) {
+                    false
+                }
+                val allowPrivate = try {
+                    Settings.Secure.getInt(
+                        context.contentResolver,
+                        "lock_screen_allow_private_notifications",
+                        1
+                    ) == 1
+                } catch (_: Throwable) {
+                    false
+                }
+                val args = Bundle().apply {
+                    putString(C.EXTRA_ARTIST, artist)
+                    putString(C.EXTRA_TITLE, title)
+                    putBoolean(C.EXTRA_LOCKSCREEN_SECURE, isSecure)
+                    putBoolean(C.EXTRA_ALLOW_PRIVATE, allowPrivate)
+                }
+                val result = context.contentResolver.call(providerUri, C.METHOD_FETCH_LYRICS, null, args)
+                if (result?.getBoolean(C.RESULT_OK, false) == true) {
+                    val times = result.getLongArray(C.RESULT_LYRIC_TIMES) ?: LongArray(0)
+                    val texts = result.getStringArray(C.RESULT_LYRIC_TEXTS) ?: emptyArray()
+                    onComplete(times, texts)
+                } else {
+                    onComplete(LongArray(0), emptyArray())
+                }
+            } catch (t: Throwable) {
+                AuraLog.warnOnce("lyrics_ipc", "AuraContentProvider fetch_lyrics failed: ${t.message}")
+                onComplete(LongArray(0), emptyArray())
+            } finally {
+                releaseWakeLock(wakeLock)
+            }
+        }
+    }
+
     fun requestRenderAsync(
         snapshot: ActiveMediaSnapshot,
         width: Int,

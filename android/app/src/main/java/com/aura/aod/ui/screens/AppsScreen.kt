@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,19 +92,19 @@ fun AppsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AuraColors.PureBlack),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    text = "Media Allowlist",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "Apps",
+                    style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Only selected MediaSession packages activate AOD",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Choose which players trigger Aura AOD",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -113,7 +114,7 @@ fun AppsScreen(
             AuraCard {
                 AuraSwitchRow(
                     title = "Allow All Media Apps",
-                    subtitle = "Triggers AOD for any active MediaSession (including video/podcasts)",
+                    subtitle = "Triggers for any active MediaSession",
                     checked = settings.allowAllMediaApps,
                     onCheckedChange = { allowAll ->
                         onUpdateSettings { it.copy(allowAllMediaApps = allowAll) }
@@ -126,18 +127,21 @@ fun AppsScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Search apps or packages") },
+                    placeholder = { Text("Search apps", style = MaterialTheme.typography.bodyLarge) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(20.dp)
                 )
-                FilledTonalIconButton(onClick = { showAddDialog = true }) {
+                FilledTonalIconButton(
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier.size(56.dp)
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add package manually")
                 }
             }
@@ -159,25 +163,26 @@ fun AppsScreen(
                             s.copy(allowedPackages = updated)
                         }
                     },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(
                     1.dp,
-                    if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                     else AuraColors.HairlineBorder
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (app.isMediaCandidate) {
                         Icon(
                             imageVector = Icons.Rounded.MusicNote,
                             contentDescription = "Media app",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

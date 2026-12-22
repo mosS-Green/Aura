@@ -1,5 +1,6 @@
 package com.aura.aod.xposed
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Handler
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -25,9 +27,13 @@ import kotlin.math.sin
 /**
  * Phase 2 AOD view replacement controller.
  *
- * Uses defensive multi-strategy reflection against Android 16 / AOSP / AxionOS SystemUI
- * classes. If any hook target is absent in a particular ROM build, logs once and falls
- * back gracefully to stock AOD without crashing SystemUI.
+ * Mounts directly onto NotificationShadeWindowView (full window bounds, avoiding
+ * KeyguardRootView clipping that previously cut off top title and bottom controls).
+ *
+ * Supports:
+ * - Dynamic mode: native AuraAodView with animated album-tinted aura, moving synced
+ *   lyrics, live progress bar, and minimal playback buttons.
+ * - Static mode: minute-tick ImageView fetched from AuraContentProvider.
  */
 class DozeHookController(
     private val module: XposedModule,
@@ -35,7 +41,10 @@ class DozeHookController(
     private val mainHandler: Handler,
     private val configProvider: () -> SystemUiConfig,
     private val mediaProvider: () -> ActiveMediaSnapshot?,
-    private val isMusicActiveProvider: () -> Boolean
+    private val isMusicActiveProvider: () -> Boolean,
+    private val onPrevTrack: () -> Unit,
+    private val onTogglePlayPause: () -> Unit,
+    private val onNextTrack: () -> Unit
 ) {
     companion object {
         private const val AURA_VIEW_TAG = "AuraAodOverlayView"
@@ -44,6 +53,7 @@ class DozeHookController(
             "com.android.systemui.statusbar.StatusBarStateControllerImpl"
         )
 
+        // Always prefer NotificationShadeWindowView so we span the full physical screen.
         private val ROOT_VIEW_CANDIDATES = listOf(
             "com.android.systemui.shade.NotificationShadeWindowView",
             "com.android.systemui.statusbar.phone.NotificationShadeWindowView",
@@ -72,12 +82,14 @@ class DozeHookController(
     }
 
     private val bitmapClient = AodBitmapClient(context)
+    private val keyguardManager: KeyguardManager? = context.getSystemService(KeyguardManager::class.java)
     private val hiddenViewSnapshots = LinkedHashMap<Int, SavedViewState>()
     private val hookHandles = ArrayList<XposedInterface.HookHandle>()
 
     private var rootViewRef: WeakReference<ViewGroup>? = null
     private var auraContainerRef: WeakReference<FrameLayout>? = null
-    private var auraImageRef: WeakReference<ImageView>? = null
+    private var dynamicViewRef: WeakReference<AuraAodView>? = null
+    private var staticImageRef: WeakReference<ImageView>? = null
     private var currentBitmap: Bitmap? = null
 
     private var isDozing = false
@@ -86,6 +98,9 @@ class DozeHookController(
     private var timeTickRegistered = false
     private var hooksInstalled = false
     private var minuteCounter = 0
+    private var lastLyricsTrackKey: String? = null
+    private var cachedPaletteColors = SimplePaletteExtractor.extractThreeColors(null)
+    private var lastPaletteTrackKey: String? = null
 
     private var burnInMethod: Method? = null
 
@@ -122,8 +137,9 @@ class DozeHookController(
         mainHandler.post {
             try {
                 val active = shouldDisplayCustomAod()
+                dynamicViewRef?.get()?.applyConfig(configProvider())
                 if (active && isDozing) {
-                    applyAuraVisibility(true, dozeAmount)
+                    applyAuraVisibility(true, dozeAmount.coerceAtLeast(0.01f))
                     refreshAuraContent("media_or_config")
                 } else {
                     applyAuraVisibility(false, dozeAmount)
@@ -139,7 +155,7 @@ class DozeHookController(
             try {
                 restoreHiddenViews()
                 detachAuraView()
-                auraImageRef?.get()?.setImageBitmap(null)
+                staticImageRef?.get()?.setImageBitmap(null)
                 currentBitmap = null
             } catch (_: Throwable) {
             }
@@ -159,6 +175,26 @@ class DozeHookController(
     private fun shouldDisplayCustomAod(): Boolean {
         val cfg = configProvider()
         return cfg.masterEnabled && cfg.phase2CustomAod && isMusicActiveProvider() && mediaProvider() != null
+    }
+
+    private fun isContentRedacted(cfg: SystemUiConfig): Boolean {
+        if (!cfg.hideOnSensitive) return false
+        val isSecure = try {
+            keyguardManager?.isDeviceLocked == true && keyguardManager?.isKeyguardSecure == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (!isSecure) return false
+        val allowPrivate = try {
+            Settings.Secure.getInt(
+                context.contentResolver,
+                "lock_screen_allow_private_notifications",
+                1
+            ) == 1
+        } catch (_: Throwable) {
+            false
+        }
+        return !allowPrivate
     }
 
     private fun resolveBurnInHelper(classLoader: ClassLoader) {
@@ -188,7 +224,6 @@ class DozeHookController(
             }
             found = true
 
-            // Strategy 1: Hook addCallback to lazily attach a dynamic StateListener proxy on the live singleton
             val listenerInterface = try {
                 Class.forName(
                     "com.android.systemui.plugins.statusbar.StatusBarStateController\$StateListener",
@@ -213,7 +248,6 @@ class DozeHookController(
                 }
             }
 
-            // Strategy 2: Directly hook setIsDozing / doze amount setters as fallback/supplement
             tryHookMethod(clazz, "setIsDozing", arrayOf(Boolean::class.javaPrimitiveType!!), "sbs_set_dozing") { chain ->
                 val result = chain.proceed()
                 val dozing = (chain.getArg(0) as? Boolean) ?: false
@@ -238,7 +272,7 @@ class DozeHookController(
         if (!found) {
             AuraLog.warnOnce(
                 "sbs_missing",
-                "StatusBarStateControllerImpl not found; Phase 2 custom AOD disabled (falling back to stock AOD). Run tools/inspect_systemui to confirm class names."
+                "StatusBarStateControllerImpl not found; Phase 2 custom AOD disabled (falling back to stock AOD)."
             )
         }
     }
@@ -330,8 +364,22 @@ class DozeHookController(
         val existing = root.findViewWithTag<FrameLayout>(AURA_VIEW_TAG)
         if (existing != null) {
             auraContainerRef = WeakReference(existing)
-            auraImageRef = WeakReference(existing.getChildAt(0) as? ImageView)
+            dynamicViewRef = WeakReference(existing.getChildAt(0) as? AuraAodView)
+            staticImageRef = WeakReference(existing.getChildAt(1) as? ImageView)
             return existing
+        }
+
+        val dynamicView = AuraAodView(
+            context = root.context,
+            onPrev = onPrevTrack,
+            onPlayPause = onTogglePlayPause,
+            onNext = onNextTrack
+        ).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            applyConfig(configProvider())
         }
 
         val imageView = ImageView(root.context).apply {
@@ -339,8 +387,9 @@ class DozeHookController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.CENTER_CROP
             setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
         }
 
         val container = FrameLayout(root.context).apply {
@@ -348,20 +397,24 @@ class DozeHookController(
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER
+                Gravity.FILL
             )
             setBackgroundColor(Color.BLACK)
+            clipChildren = false
+            clipToPadding = false
             visibility = View.GONE
             alpha = 0f
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(dynamicView)
             addView(imageView)
         }
 
         root.addView(container)
         auraContainerRef = WeakReference(container)
-        auraImageRef = WeakReference(imageView)
+        dynamicViewRef = WeakReference(dynamicView)
+        staticImageRef = WeakReference(imageView)
         return container
     }
 
@@ -402,20 +455,32 @@ class DozeHookController(
     private fun applyAuraVisibility(show: Boolean, targetAlpha: Float) {
         val root = rootViewRef?.get() ?: return
         val container = ensureAuraContainerAttached(root) ?: return
+        val cfg = configProvider()
+        val dynamicView = dynamicViewRef?.get()
+        val staticView = staticImageRef?.get()
 
         if (show) {
             if (!isShowingAura) {
                 hideStockAodElements(root)
                 isShowingAura = true
             }
+            if (cfg.dynamicAodMode) {
+                dynamicView?.visibility = View.VISIBLE
+                staticView?.visibility = View.GONE
+            } else {
+                dynamicView?.visibility = View.GONE
+                staticView?.visibility = View.VISIBLE
+            }
             container.visibility = View.VISIBLE
             container.alpha = targetAlpha.coerceIn(0f, 1f)
+            container.requestApplyInsets()
             container.bringToFront()
         } else {
             if (isShowingAura) {
                 restoreHiddenViews()
                 isShowingAura = false
             }
+            dynamicView?.visibility = View.GONE
             container.visibility = View.GONE
             container.alpha = 0f
         }
@@ -456,23 +521,75 @@ class DozeHookController(
 
     private fun refreshAuraContent(reason: String) {
         val snapshot = mediaProvider() ?: return
-        val root = rootViewRef?.get() ?: return
-        val width = (root.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels)
-            .coerceAtMost(1080)
-        val height = (root.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels)
-            .coerceAtMost(2400)
-
         val cfg = configProvider()
         val (shiftX, shiftY) = computeBurnInOffset(cfg.burnInMaxX, cfg.burnInMaxY)
 
-        AuraLog.d("Requesting Aura AOD bitmap ($reason, ${width}x$height, shift=$shiftX,$shiftY)")
+        if (cfg.dynamicAodMode) {
+            refreshDynamicView(snapshot, cfg, shiftX, shiftY, reason)
+        } else {
+            refreshStaticBitmap(snapshot, shiftX, shiftY, reason)
+        }
+    }
+
+    private fun refreshDynamicView(
+        snapshot: ActiveMediaSnapshot,
+        cfg: SystemUiConfig,
+        shiftX: Int,
+        shiftY: Int,
+        reason: String
+    ) {
+        val dynamicView = dynamicViewRef?.get() ?: return
+        val trackKey = "${snapshot.packageName}|${snapshot.artist}|${snapshot.title}"
+        val redacted = isContentRedacted(cfg)
+
+        if (trackKey != lastPaletteTrackKey || snapshot.albumArtThumb != null) {
+            if (trackKey != lastPaletteTrackKey) {
+                lastPaletteTrackKey = trackKey
+                cachedPaletteColors = SimplePaletteExtractor.extractThreeColors(snapshot.albumArtThumb)
+            } else if (snapshot.albumArtThumb != null) {
+                cachedPaletteColors = SimplePaletteExtractor.extractThreeColors(snapshot.albumArtThumb)
+            }
+        }
+
+        dynamicView.applyConfig(cfg)
+        dynamicView.updateMedia(snapshot, redacted, cachedPaletteColors)
+        dynamicView.applyBurnInShift(shiftX, shiftY)
+
+        if (reason == "minute_tick") {
+            dynamicView.refreshStaticTick()
+        }
+
+        // Fetch synced lyrics once per track change via UID-verified provider
+        if (!redacted && cfg.showLyrics && !cfg.minimalMode && trackKey != lastLyricsTrackKey) {
+            lastLyricsTrackKey = trackKey
+            dynamicView.updateLyrics(LongArray(0), emptyArray())
+            bitmapClient.fetchLyricsAsync(snapshot.artist, snapshot.title) { times, texts ->
+                mainHandler.post {
+                    if (lastLyricsTrackKey == trackKey) {
+                        dynamicViewRef?.get()?.updateLyrics(times, texts)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun refreshStaticBitmap(
+        snapshot: ActiveMediaSnapshot,
+        shiftX: Int,
+        shiftY: Int,
+        reason: String
+    ) {
+        val dm = context.resources.displayMetrics
+        val width = dm.widthPixels.coerceAtMost(1080)
+        val height = dm.heightPixels.coerceAtMost(2400)
+
+        AuraLog.d("Requesting static Aura AOD bitmap ($reason, ${width}x$height, shift=$shiftX,$shiftY)")
         bitmapClient.requestRenderAsync(snapshot, width, height, shiftX, shiftY) { bitmap ->
             if (bitmap == null) return@requestRenderAsync
             mainHandler.post {
                 try {
-                    val imageView = auraImageRef?.get()
+                    val imageView = staticImageRef?.get()
                     if (imageView == null || !isDozing || !shouldDisplayCustomAod()) {
-                        bitmap.recycle()
                         return@post
                     }
                     val old = currentBitmap
@@ -546,7 +663,8 @@ class DozeHookController(
         val parent = container.parent as? ViewGroup
         parent?.removeView(container)
         auraContainerRef = null
-        auraImageRef = null
+        dynamicViewRef = null
+        staticImageRef = null
     }
 
     private fun registerTimeTick() {

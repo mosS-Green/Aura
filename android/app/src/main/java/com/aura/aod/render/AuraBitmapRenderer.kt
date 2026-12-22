@@ -6,12 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import java.text.SimpleDateFormat
@@ -21,14 +24,9 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Pure-black, low-APL OLED renderer faithful to the Aura Music AOD concept:
- * - Centered tight ambient aura made of 3 heavily blended radial gradients
- * - Subtle cached procedural grain noise texture
- * - Strong radial vignette guaranteeing #000000 edges
- * - Thin editorial typography: optional clock, track title, wide-tracked artist,
- *   static snapshot synced lyrics, and ultra-thin progress bar.
- *
- * ZERO continuous animation — rendered statically on track change & minute tick.
+ * Pure-black, low-APL OLED static bitmap renderer (used when Dynamic Mode is OFF).
+ * Mirrors the layout, typography, stroke, narrower lyric width, bg-aura toggle,
+ * and minimal playback controls of the dynamic AuraAodView.
  */
 object AuraBitmapRenderer {
 
@@ -40,21 +38,19 @@ object AuraBitmapRenderer {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // Pure OLED black foundation
         canvas.drawColor(Color.BLACK)
 
         val opts = request.options
-        val brightness = (opts.brightnessPercent / 100f).coerceIn(0.15f, 1.0f)
-        val auraIntensity = (opts.auraIntensityPercent / 100f).coerceIn(0f, 1.0f)
-        val grainStrength = (opts.grainPercent / 100f).coerceIn(0f, 1.0f)
+        val brightness = (opts.brightnessPercent / 100f).coerceIn(0.20f, 1.0f)
+        val auraIntensity = (opts.auraIntensityPercent / 100f).coerceIn(0f, 1f)
+        val grainStrength = (opts.grainPercent / 100f).coerceIn(0f, 1f)
         val minDim = min(width, height).toFloat()
+        val scale = minDim / 390f
 
-        // Apply subtle burn-in pixel shift to the entire content layer
         canvas.save()
         canvas.translate(request.burnInX.toFloat(), request.burnInY.toFloat())
 
-        // 1. Centered tight grainy ambient aura
-        if (!opts.minimalMode && auraIntensity > 0.01f) {
+        if (opts.showBgAura && !opts.minimalMode && auraIntensity > 0.01f) {
             drawAmbientAura(
                 canvas = canvas,
                 width = width.toFloat(),
@@ -66,29 +62,25 @@ object AuraBitmapRenderer {
             )
         }
 
-        // 2. Top section: optional clock + track metadata
-        val scale = minDim / 390f
         drawHeader(canvas, width.toFloat(), height.toFloat(), scale, request, brightness)
 
-        // 3. Middle section: static synced lyric snapshot (omitted if redacted/minimal)
         if (!request.redacted && !opts.minimalMode && opts.showLyrics && request.lyrics.isNotEmpty()) {
             drawLyrics(canvas, width.toFloat(), height.toFloat(), scale, request, brightness)
         } else if (request.redacted) {
             drawRedactedBadge(canvas, width.toFloat(), height.toFloat(), scale, brightness)
         }
 
-        // 4. Bottom section: ultra-thin progress bar + playback indicator
         if (!request.redacted && opts.showProgress && request.durationMs > 0L) {
             drawProgressBar(canvas, width.toFloat(), height.toFloat(), scale, request, brightness)
-        } else if (request.redacted) {
-            drawMinimalStateLabel(canvas, width.toFloat(), height.toFloat(), scale, request.isPlaying, brightness)
+        }
+
+        if (!request.redacted && opts.showControls) {
+            drawControls(canvas, width.toFloat(), height.toFloat(), scale, request.isPlaying, brightness)
         }
 
         canvas.restore()
 
-        // Final global OLED vignette to guarantee pure black screen edges
         drawEdgeVignette(canvas, width.toFloat(), height.toFloat(), minDim)
-
         return bitmap
     }
 
@@ -102,20 +94,20 @@ object AuraBitmapRenderer {
         grainStrength: Float
     ) {
         val cx = width * 0.5f
-        val cy = height * 0.49f
-        val auraRadius = minDim * 0.36f
+        val cy = height * 0.48f
+        val auraRadius = minDim * 0.42f
 
-        val layerBounds = RectF(cx - auraRadius * 1.35f, cy - auraRadius * 1.35f, cx + auraRadius * 1.35f, cy + auraRadius * 1.35f)
+        val layerBounds = RectF(cx - auraRadius * 1.4f, cy - auraRadius * 1.4f, cx + auraRadius * 1.4f, cy + auraRadius * 1.4f)
         val saveCount = canvas.saveLayer(layerBounds, null)
 
         val c0 = colors.getOrElse(0) { Color.parseColor("#A020F0") }
-        val c1 = colors.getOrElse(1) { Color.parseColor("#0044FF") }
-        val c2 = colors.getOrElse(2) { Color.parseColor("#FF00A8") }
+        val c1 = colors.getOrElse(1) { Color.parseColor("#2A5CFF") }
+        val c2 = colors.getOrElse(2) { Color.parseColor("#FF2E93") }
 
         val blobSpecs = listOf(
-            Triple(cx - auraRadius * 0.24f, cy - auraRadius * 0.20f, c0 to 0.72f),
-            Triple(cx + auraRadius * 0.24f, cy + auraRadius * 0.22f, c1 to 0.62f),
-            Triple(cx + auraRadius * 0.04f, cy - auraRadius * 0.02f, c2 to 0.50f)
+            Triple(cx - auraRadius * 0.22f, cy - auraRadius * 0.18f, c0 to 0.76f),
+            Triple(cx + auraRadius * 0.22f, cy + auraRadius * 0.20f, c1 to 0.66f),
+            Triple(cx + auraRadius * 0.04f, cy - auraRadius * 0.02f, c2 to 0.54f)
         )
 
         val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
@@ -124,21 +116,24 @@ object AuraBitmapRenderer {
 
         for ((bx, by, colorAndAlpha) in blobSpecs) {
             val (color, baseAlpha) = colorAndAlpha
-            val alpha = (baseAlpha * intensity * 255f).toInt().coerceIn(0, 210)
+            val alpha = (baseAlpha * intensity * 255f).toInt().coerceIn(0, 215)
             val centerColor = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
-            val radius = auraRadius * 0.92f
+            val radius = auraRadius * 0.96f
             blobPaint.shader = RadialGradient(
                 bx,
                 by,
                 radius,
-                intArrayOf(centerColor, Color.argb((alpha * 0.35f).toInt(), Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.55f, 1f),
+                intArrayOf(
+                    centerColor,
+                    Color.argb((alpha * 0.36f).toInt(), Color.red(color), Color.green(color), Color.blue(color)),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.54f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(bx, by, radius, blobPaint)
         }
 
-        // Procedural film grain layer masked into the aura (prevents gradient banding!)
         if (grainStrength > 0.02f) {
             val tile = getOrCreateNoiseTile()
             val shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
@@ -146,21 +141,20 @@ object AuraBitmapRenderer {
             shader.setLocalMatrix(matrix)
             val noisePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 this.shader = shader
-                alpha = (grainStrength * 70f).toInt().coerceIn(0, 90)
+                alpha = (grainStrength * 74f).toInt().coerceIn(0, 95)
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY)
             }
-            canvas.drawCircle(cx, cy, auraRadius * 1.15f, noisePaint)
+            canvas.drawCircle(cx, cy, auraRadius * 1.25f, noisePaint)
         }
 
-        // Soft inner circular fade so blobs melt smoothly into #000000
         val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
             shader = RadialGradient(
                 cx,
                 cy,
-                auraRadius * 1.25f,
+                auraRadius * 1.35f,
                 intArrayOf(Color.WHITE, Color.WHITE, Color.TRANSPARENT),
-                floatArrayOf(0f, 0.25f, 1f),
+                floatArrayOf(0f, 0.28f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -177,34 +171,35 @@ object AuraBitmapRenderer {
         brightness: Float
     ) {
         val opts = request.options
-        val horizontalPadding = width * 0.10f
+        val horizontalPadding = width * 0.09f
         val maxTextWidth = (width - horizontalPadding * 2f).coerceAtLeast(100f)
-        var y = height * 0.13f
+        var y = (height * 0.11f) + (opts.topOffsetDp * scale * 0.35f)
 
         if (opts.showClock) {
             val pattern = if (opts.clock24h) "HH:mm" else "h:mm"
             val clockText = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
             val clockPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = whiteWithAlpha(0.86f * brightness)
+                color = whiteWithAlpha(0.92f * brightness)
                 textSize = 46f * scale
                 textAlign = Paint.Align.CENTER
-                typeface = thinTypeface()
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 letterSpacing = 0.04f
             }
             canvas.drawText(clockText, width * 0.5f, y, clockPaint)
-            y += 22f * scale
+            y += 20f * scale
 
             if (opts.showDate) {
-                val dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
+                val dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+                    .format(Date()).uppercase(Locale.getDefault())
                 val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = whiteWithAlpha(0.42f * brightness)
-                    textSize = 11f * scale
+                    color = whiteWithAlpha(0.50f * brightness)
+                    textSize = 11.5f * scale
                     textAlign = Paint.Align.CENTER
-                    typeface = lightTypeface()
+                    typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                     letterSpacing = 0.22f
                 }
                 canvas.drawText(dateText, width * 0.5f, y, datePaint)
-                y += 30f * scale
+                y += 28f * scale
             } else {
                 y += 16f * scale
             }
@@ -212,10 +207,10 @@ object AuraBitmapRenderer {
 
         if (!request.redacted) {
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = whiteWithAlpha(0.92f * brightness)
+                color = whiteWithAlpha(0.95f * brightness)
                 textSize = 23f * scale
                 textAlign = Paint.Align.CENTER
-                typeface = lightTypeface()
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 letterSpacing = -0.01f
             }
             val safeTitle = TextUtils.ellipsize(request.title, titlePaint, maxTextWidth, TextUtils.TruncateAt.END).toString()
@@ -223,10 +218,10 @@ object AuraBitmapRenderer {
             y += 22f * scale
 
             val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = whiteWithAlpha(0.48f * brightness)
-                textSize = 11.5f * scale
+                color = whiteWithAlpha(0.58f * brightness)
+                textSize = 12f * scale
                 textAlign = Paint.Align.CENTER
-                typeface = thinTypeface()
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                 letterSpacing = 0.20f
             }
             val safeArtist = TextUtils.ellipsize(
@@ -247,39 +242,84 @@ object AuraBitmapRenderer {
         request: AuraRenderRequest,
         brightness: Float
     ) {
+        val opts = request.options
         val lyrics = request.lyrics
         val pos = request.positionMs
         val activeIndex = lyrics.indexOfLast { it.timeMs <= pos }
         if (activeIndex < 0) return
 
-        val maxWidth = width * 0.78f
-        val centerY = height * 0.50f
+        val colWidth = (width * (opts.lyricWidthPercent / 100f)).toInt().coerceAtLeast(140)
+        val leftX = (width - colWidth) * 0.5f
+        val centerY = height * 0.49f
 
-        val faintPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.22f * brightness)
-            textSize = 13.5f * scale
-            textAlign = Paint.Align.CENTER
-            typeface = thinTypeface()
+        val activeSize = opts.lyricTextSizeSp * scale
+        val secondarySize = (activeSize * 0.68f).coerceAtLeast(12f * scale)
+        val strokeWidth = when (opts.lyricStrokeLevel.coerceIn(0, 4)) {
+            0 -> 0f
+            1 -> 0.4f * scale
+            2 -> 0.8f * scale
+            3 -> 1.15f * scale
+            else -> 1.6f * scale
         }
 
         val activePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.88f * brightness)
-            textSize = 17.5f * scale
-            textAlign = Paint.Align.CENTER
-            typeface = lightTypeface()
+            color = whiteWithAlpha(0.96f * brightness)
+            textSize = activeSize
+            typeface = Typeface.create(
+                if (opts.lyricStrokeLevel >= 2) "sans-serif-medium" else "sans-serif",
+                if (opts.lyricStrokeLevel >= 3) Typeface.BOLD else Typeface.NORMAL
+            )
+            if (strokeWidth > 0.05f) {
+                style = Paint.Style.FILL_AND_STROKE
+                this.strokeWidth = strokeWidth
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+            }
         }
+
+        val faintPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = whiteWithAlpha(0.32f * brightness)
+            textSize = secondarySize
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+
+        val activeLayout = StaticLayout.Builder
+            .obtain(lyrics[activeIndex].text, 0, lyrics[activeIndex].text.length, activePaint, colWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(2f * scale, 1.12f)
+            .setMaxLines(4)
+            .build()
+
+        val activeTop = centerY - activeLayout.height * 0.5f
+        canvas.save()
+        canvas.translate(leftX, activeTop)
+        activeLayout.draw(canvas)
+        canvas.restore()
 
         if (activeIndex > 0) {
-            val prev = TextUtils.ellipsize(lyrics[activeIndex - 1].text, faintPaint, maxWidth, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(prev, width * 0.5f, centerY - 30f * scale, faintPaint)
+            val prevText = lyrics[activeIndex - 1].text
+            val prevLayout = StaticLayout.Builder
+                .obtain(prevText, 0, prevText.length, faintPaint, colWidth)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .build()
+            canvas.save()
+            canvas.translate(leftX, activeTop - prevLayout.height - 14f * scale)
+            prevLayout.draw(canvas)
+            canvas.restore()
         }
 
-        val active = TextUtils.ellipsize(lyrics[activeIndex].text, activePaint, maxWidth, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(active, width * 0.5f, centerY, activePaint)
-
         if (activeIndex < lyrics.lastIndex) {
-            val next = TextUtils.ellipsize(lyrics[activeIndex + 1].text, faintPaint, maxWidth, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(next, width * 0.5f, centerY + 30f * scale, faintPaint)
+            val nextText = lyrics[activeIndex + 1].text
+            val nextLayout = StaticLayout.Builder
+                .obtain(nextText, 0, nextText.length, faintPaint, colWidth)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .build()
+            canvas.save()
+            canvas.translate(leftX, activeTop + activeLayout.height + 14f * scale)
+            nextLayout.draw(canvas)
+            canvas.restore()
         }
     }
 
@@ -291,32 +331,13 @@ object AuraBitmapRenderer {
         brightness: Float
     ) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.55f * brightness)
-            textSize = 12f * scale
+            color = whiteWithAlpha(0.62f * brightness)
+            textSize = 13f * scale
             textAlign = Paint.Align.CENTER
-            typeface = thinTypeface()
-            letterSpacing = 0.24f
-        }
-        canvas.drawText("NOW PLAYING", width * 0.5f, height * 0.50f, paint)
-    }
-
-    private fun drawMinimalStateLabel(
-        canvas: Canvas,
-        width: Float,
-        height: Float,
-        scale: Float,
-        isPlaying: Boolean,
-        brightness: Float
-    ) {
-        val label = if (isPlaying) "PLAYING" else "PAUSED"
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.38f * brightness)
-            textSize = 10f * scale
-            textAlign = Paint.Align.CENTER
-            typeface = thinTypeface()
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             letterSpacing = 0.28f
         }
-        canvas.drawText(label, width * 0.5f, height * 0.84f, paint)
+        canvas.drawText("NOW PLAYING", width * 0.5f, height * 0.50f, paint)
     }
 
     private fun drawProgressBar(
@@ -327,19 +348,19 @@ object AuraBitmapRenderer {
         request: AuraRenderRequest,
         brightness: Float
     ) {
-        val barWidth = width * 0.64f
+        val barWidth = width * 0.72f
         val barLeft = (width - barWidth) * 0.5f
-        val barTop = height * 0.83f
-        val barHeight = (2.2f * scale).coerceAtLeast(2f)
+        val bottomPad = request.options.bottomOffsetDp * scale * 0.35f
+        val barTop = height * 0.80f - bottomPad
+        val barHeight = (3f * scale).coerceAtLeast(2.5f)
         val fraction = (request.positionMs.toFloat() / request.durationMs.coerceAtLeast(1L).toFloat())
             .coerceIn(0f, 1f)
 
-        // Timestamps above progress bar
         val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.42f * brightness)
-            textSize = 10f * scale
-            typeface = thinTypeface()
-            letterSpacing = 0.08f
+            color = whiteWithAlpha(0.62f * brightness)
+            textSize = 11.5f * scale
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.06f
         }
         timePaint.textAlign = Paint.Align.LEFT
         canvas.drawText(formatDuration(request.positionMs), barLeft, barTop - 10f * scale, timePaint)
@@ -347,43 +368,99 @@ object AuraBitmapRenderer {
         timePaint.textAlign = Paint.Align.RIGHT
         canvas.drawText(formatDuration(request.durationMs), barLeft + barWidth, barTop - 10f * scale, timePaint)
 
-        // Background track
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.14f * brightness)
+            color = whiteWithAlpha(0.18f * brightness)
         }
         val radius = barHeight * 0.5f
         canvas.drawRoundRect(barLeft, barTop, barLeft + barWidth, barTop + barHeight, radius, radius, trackPaint)
 
-        // Filled progress
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.80f * brightness)
+            color = whiteWithAlpha(0.92f * brightness)
         }
         val filledWidth = (barWidth * fraction).coerceAtLeast(barHeight)
         canvas.drawRoundRect(barLeft, barTop, barLeft + filledWidth, barTop + barHeight, radius, radius, fillPaint)
+    }
 
-        // Subtle status caption below bar
-        val statusText = if (request.isPlaying) "AMBIENT" else "PAUSED"
-        val statusPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = whiteWithAlpha(0.28f * brightness)
-            textSize = 9.5f * scale
-            textAlign = Paint.Align.CENTER
-            typeface = thinTypeface()
-            letterSpacing = 0.28f
+    private fun drawControls(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        scale: Float,
+        isPlaying: Boolean,
+        brightness: Float
+    ) {
+        val bottomPad = 0f
+        val cy = height * 0.88f - bottomPad
+        val cx = width * 0.5f
+        val gap = 68f * scale
+        val mainR = 26f * scale
+
+        val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = whiteWithAlpha(0.12f * brightness)
         }
-        canvas.drawText(statusText, width * 0.5f, barTop + 26f * scale, statusPaint)
+        canvas.drawCircle(cx, cy, mainR, circlePaint)
+
+        val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = whiteWithAlpha(0.92f * brightness)
+            style = Paint.Style.FILL
+        }
+
+        // Play / Pause center
+        val s = 11f * scale
+        if (isPlaying) {
+            val barW = s * 0.36f
+            val g = s * 0.28f
+            canvas.drawRoundRect(cx - g - barW, cy - s * 0.8f, cx - g, cy + s * 0.8f, 2f, 2f, iconPaint)
+            canvas.drawRoundRect(cx + g, cy - s * 0.8f, cx + g + barW, cy + s * 0.8f, 2f, 2f, iconPaint)
+        } else {
+            val p = Path().apply {
+                moveTo(cx - s * 0.5f, cy - s * 0.85f)
+                lineTo(cx + s * 0.85f, cy)
+                lineTo(cx - s * 0.5f, cy + s * 0.85f)
+                close()
+            }
+            canvas.drawPath(p, iconPaint)
+        }
+
+        // Prev
+        val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = whiteWithAlpha(0.68f * brightness)
+            style = Paint.Style.FILL
+        }
+        val px = cx - gap
+        val ss = 9f * scale
+        canvas.drawRoundRect(px - ss * 0.85f, cy - ss * 0.72f, px - ss * 0.55f, cy + ss * 0.72f, 2f, 2f, sidePaint)
+        val prevPath = Path().apply {
+            moveTo(px + ss * 0.75f, cy - ss * 0.72f)
+            lineTo(px - ss * 0.40f, cy)
+            lineTo(px + ss * 0.75f, cy + ss * 0.72f)
+            close()
+        }
+        canvas.drawPath(prevPath, sidePaint)
+
+        // Next
+        val nx = cx + gap
+        canvas.drawRoundRect(nx + ss * 0.55f, cy - ss * 0.72f, nx + ss * 0.85f, cy + ss * 0.72f, 2f, 2f, sidePaint)
+        val nextPath = Path().apply {
+            moveTo(nx - ss * 0.75f, cy - ss * 0.72f)
+            lineTo(nx + ss * 0.40f, cy)
+            lineTo(nx - ss * 0.75f, cy + ss * 0.72f)
+            close()
+        }
+        canvas.drawPath(nextPath, sidePaint)
     }
 
     private fun drawEdgeVignette(canvas: Canvas, width: Float, height: Float, minDim: Float) {
         val cx = width * 0.5f
         val cy = height * 0.5f
-        val radius = minDim * 0.72f
+        val radius = minDim * 0.78f
         val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 cx,
                 cy,
                 radius,
-                intArrayOf(Color.TRANSPARENT, Color.argb(110, 0, 0, 0), Color.BLACK),
-                floatArrayOf(0.55f, 0.85f, 1f),
+                intArrayOf(Color.TRANSPARENT, Color.argb(115, 0, 0, 0), Color.BLACK),
+                floatArrayOf(0.50f, 0.84f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -413,10 +490,4 @@ object AuraBitmapRenderer {
 
     private fun whiteWithAlpha(fraction: Float): Int =
         Color.argb((fraction.coerceIn(0f, 1f) * 255f).toInt(), 255, 255, 255)
-
-    private fun thinTypeface(): Typeface =
-        Typeface.create("sans-serif-thin", Typeface.NORMAL)
-
-    private fun lightTypeface(): Typeface =
-        Typeface.create("sans-serif-light", Typeface.NORMAL)
 }

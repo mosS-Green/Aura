@@ -10,15 +10,22 @@ data class LyricLine(
 
 data class AuraRenderOptions(
     val brightnessPercent: Int = C.DEFAULT_AOD_BRIGHTNESS_PERCENT,
+    val showBgAura: Boolean = C.DEFAULT_SHOW_BG_AURA,
+    val showControls: Boolean = C.DEFAULT_SHOW_CONTROLS,
     val auraIntensityPercent: Int = C.DEFAULT_AURA_INTENSITY_PERCENT,
     val grainPercent: Int = C.DEFAULT_GRAIN_PERCENT,
     val showClock: Boolean = C.DEFAULT_SHOW_CLOCK,
     val clock24h: Boolean = C.DEFAULT_CLOCK_24H,
     val showDate: Boolean = C.DEFAULT_SHOW_DATE,
     val showLyrics: Boolean = C.DEFAULT_SHOW_LYRICS,
+    val lyricTextSizeSp: Int = C.DEFAULT_LYRIC_TEXT_SIZE_SP,
+    val lyricStrokeLevel: Int = C.DEFAULT_LYRIC_STROKE_LEVEL,
+    val lyricWidthPercent: Int = C.DEFAULT_LYRIC_WIDTH_PERCENT,
     val showProgress: Boolean = C.DEFAULT_SHOW_PROGRESS,
     val minimalMode: Boolean = C.DEFAULT_MINIMAL_MODE,
-    val hideOnSensitive: Boolean = C.DEFAULT_HIDE_ON_SENSITIVE
+    val hideOnSensitive: Boolean = C.DEFAULT_HIDE_ON_SENSITIVE,
+    val topOffsetDp: Int = C.DEFAULT_TOP_OFFSET_DP,
+    val bottomOffsetDp: Int = C.DEFAULT_BOTTOM_OFFSET_DP
 )
 
 data class AuraRenderRequest(

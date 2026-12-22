@@ -17,9 +17,10 @@ object AuraConfigContract {
     const val PROVIDER_URI = "content://$PROVIDER_AUTHORITY"
     const val RENDERED_IMAGE_PATH = "aod.png"
     const val METHOD_RENDER = "render_aod"
+    const val METHOD_FETCH_LYRICS = "fetch_lyrics"
     const val METHOD_PING = "ping"
 
-    // IPC bundle keys for METHOD_RENDER
+    // IPC bundle keys
     const val EXTRA_TITLE = "title"
     const val EXTRA_ARTIST = "artist"
     const val EXTRA_PACKAGE = "package"
@@ -39,8 +40,10 @@ object AuraConfigContract {
     const val RESULT_ERROR = "error"
     const val RESULT_REDACTED = "redacted"
     const val RESULT_IMAGE_TIMESTAMP = "timestamp"
+    const val RESULT_LYRIC_TIMES = "lyric_times"
+    const val RESULT_LYRIC_TEXTS = "lyric_texts"
 
-    // Remote preference keys (written by UI via XposedService, read by SystemUI hook)
+    // Remote preference keys (written by UI via XposedService, read live by SystemUI hook)
     const val KEY_MASTER_ENABLED = "master_enabled"
     const val KEY_PHASE2_CUSTOM_AOD = "phase2_custom_aod"
     const val KEY_ALLOW_ALL_MEDIA_APPS = "allow_all_media_apps"
@@ -50,7 +53,10 @@ object AuraConfigContract {
     const val KEY_WAKE_SLEEP_CYCLE = "wake_sleep_cycle"
     const val KEY_VERBOSE_LOGS = "verbose_logs"
 
-    // Visual design keys (used by renderer & preview)
+    // Visual & dynamic AOD keys
+    const val KEY_DYNAMIC_AOD_MODE = "dynamic_aod_mode"
+    const val KEY_SHOW_BG_AURA = "show_bg_aura"
+    const val KEY_SHOW_CONTROLS = "show_controls"
     const val KEY_AOD_BRIGHTNESS_PERCENT = "aod_brightness_percent"
     const val KEY_AURA_INTENSITY_PERCENT = "aura_intensity_percent"
     const val KEY_GRAIN_PERCENT = "grain_percent"
@@ -58,14 +64,19 @@ object AuraConfigContract {
     const val KEY_CLOCK_24H = "clock_24h"
     const val KEY_SHOW_DATE = "show_date"
     const val KEY_SHOW_LYRICS = "show_lyrics"
+    const val KEY_LYRIC_TEXT_SIZE_SP = "lyric_text_size_sp"
+    const val KEY_LYRIC_STROKE_LEVEL = "lyric_stroke_level"
+    const val KEY_LYRIC_WIDTH_PERCENT = "lyric_width_percent"
     const val KEY_SHOW_PROGRESS = "show_progress"
     const val KEY_MINIMAL_MODE = "minimal_mode"
     const val KEY_HIDE_ON_SENSITIVE = "hide_on_sensitive"
     const val KEY_BURN_IN_MAX_X = "burn_in_max_x"
     const val KEY_BURN_IN_MAX_Y = "burn_in_max_y"
+    const val KEY_TOP_OFFSET_DP = "top_offset_dp"
+    const val KEY_BOTTOM_OFFSET_DP = "bottom_offset_dp"
     const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
 
-    // Safe defaults: master defaults to false on fresh install for safety.
+    // Safe defaults
     const val DEFAULT_MASTER_ENABLED = false
     const val DEFAULT_PHASE2_CUSTOM_AOD = false
     const val DEFAULT_ALLOW_ALL_MEDIA_APPS = false
@@ -74,18 +85,26 @@ object AuraConfigContract {
     const val DEFAULT_WAKE_SLEEP_CYCLE = false
     const val DEFAULT_VERBOSE_LOGS = true
 
-    const val DEFAULT_AOD_BRIGHTNESS_PERCENT = 48
-    const val DEFAULT_AURA_INTENSITY_PERCENT = 65
-    const val DEFAULT_GRAIN_PERCENT = 45
+    const val DEFAULT_DYNAMIC_AOD_MODE = true
+    const val DEFAULT_SHOW_BG_AURA = true
+    const val DEFAULT_SHOW_CONTROLS = true
+    const val DEFAULT_AOD_BRIGHTNESS_PERCENT = 62
+    const val DEFAULT_AURA_INTENSITY_PERCENT = 72
+    const val DEFAULT_GRAIN_PERCENT = 40
     const val DEFAULT_SHOW_CLOCK = true
     const val DEFAULT_CLOCK_24H = true
     const val DEFAULT_SHOW_DATE = false
-    const val DEFAULT_SHOW_LYRICS = false
+    const val DEFAULT_SHOW_LYRICS = true
+    const val DEFAULT_LYRIC_TEXT_SIZE_SP = 24
+    const val DEFAULT_LYRIC_STROKE_LEVEL = 2
+    const val DEFAULT_LYRIC_WIDTH_PERCENT = 72
     const val DEFAULT_SHOW_PROGRESS = true
     const val DEFAULT_MINIMAL_MODE = false
     const val DEFAULT_HIDE_ON_SENSITIVE = true
     const val DEFAULT_BURN_IN_MAX_X = 12
-    const val DEFAULT_BURN_IN_MAX_Y = 24
+    const val DEFAULT_BURN_IN_MAX_Y = 20
+    const val DEFAULT_TOP_OFFSET_DP = 24
+    const val DEFAULT_BOTTOM_OFFSET_DP = 44
     const val DEFAULT_USE_DYNAMIC_COLOR = true
 
     val DEFAULT_ALLOWED_PACKAGES: Set<String> = linkedSetOf(

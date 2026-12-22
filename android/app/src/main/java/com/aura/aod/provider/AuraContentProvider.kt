@@ -50,8 +50,9 @@ class AuraContentProvider : ContentProvider() {
         return when (method) {
             C.METHOD_PING -> Bundle().apply {
                 putBoolean(C.RESULT_OK, true)
-                putString("version", "0.1.0-alpha")
+                putString("version", "0.2.0")
             }
+            C.METHOD_FETCH_LYRICS -> handleFetchLyrics(extras)
             C.METHOD_RENDER -> handleRender(extras)
             else -> Bundle().apply {
                 putBoolean(C.RESULT_OK, false)
@@ -72,6 +73,49 @@ class AuraContentProvider : ContentProvider() {
             throw FileNotFoundException("No rendered AOD bitmap cached yet")
         }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private fun handleFetchLyrics(extras: Bundle?): Bundle {
+        if (extras == null) {
+            return Bundle().apply {
+                putBoolean(C.RESULT_OK, false)
+                putString(C.RESULT_ERROR, "missing_extras")
+            }
+        }
+        val ctx = context ?: return Bundle().apply {
+            putBoolean(C.RESULT_OK, false)
+            putString(C.RESULT_ERROR, "no_context")
+        }
+        return try {
+            val prefsRepo = AuraPreferencesRepo.get(ctx)
+            val options = prefsRepo.currentRenderOptions()
+            val isSecure = extras.getBoolean(C.EXTRA_LOCKSCREEN_SECURE, false)
+            val allowPrivate = extras.getBoolean(C.EXTRA_ALLOW_PRIVATE, true)
+            val redacted = options.hideOnSensitive && isSecure && !allowPrivate
+            if (redacted || !options.showLyrics || options.minimalMode) {
+                return Bundle().apply {
+                    putBoolean(C.RESULT_OK, true)
+                    putBoolean(C.RESULT_REDACTED, redacted)
+                    putLongArray(C.RESULT_LYRIC_TIMES, LongArray(0))
+                    putStringArray(C.RESULT_LYRIC_TEXTS, emptyArray())
+                }
+            }
+            val artist = extras.getString(C.EXTRA_ARTIST, "").orEmpty()
+            val title = extras.getString(C.EXTRA_TITLE, "").orEmpty()
+            val lyrics = LyricsFetcher.getOrFetchSyncedLyrics(artist, title)
+            Bundle().apply {
+                putBoolean(C.RESULT_OK, true)
+                putBoolean(C.RESULT_REDACTED, false)
+                putLongArray(C.RESULT_LYRIC_TIMES, LongArray(lyrics.size) { lyrics[it].timeMs })
+                putStringArray(C.RESULT_LYRIC_TEXTS, Array(lyrics.size) { lyrics[it].text })
+            }
+        } catch (t: Throwable) {
+            AuraLog.w("AuraContentProvider fetch_lyrics failed", t)
+            Bundle().apply {
+                putBoolean(C.RESULT_OK, false)
+                putString(C.RESULT_ERROR, t.message ?: "lyrics_exception")
+            }
+        }
     }
 
     private fun handleRender(extras: Bundle?): Bundle {

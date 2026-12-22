@@ -163,7 +163,10 @@ class AuraXposedModule : XposedModule() {
             mainHandler = mainHandler,
             configProvider = { currentConfig },
             mediaProvider = { mediaController?.getCurrentSnapshot() },
-            isMusicActiveProvider = { mediaController?.isMusicActive() == true }
+            isMusicActiveProvider = { mediaController?.isMusicActive() == true },
+            onPrevTrack = { mediaController?.skipToPrevious() },
+            onTogglePlayPause = { mediaController?.togglePlayPause() },
+            onNextTrack = { mediaController?.skipToNext() }
         )
         dozeHookController = phase2
         phase2.installHooks(classLoader)

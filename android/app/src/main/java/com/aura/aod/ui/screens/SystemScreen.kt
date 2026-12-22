@@ -24,6 +24,7 @@ import com.aura.aod.data.SystemDiagnostics
 import com.aura.aod.data.VectorStatus
 import com.aura.aod.ui.components.AuraCard
 import com.aura.aod.ui.components.AuraCommandRow
+import com.aura.aod.ui.components.AuraDivider
 import com.aura.aod.ui.components.AuraSectionLabel
 import com.aura.aod.ui.components.AuraSliderRow
 import com.aura.aod.ui.components.AuraSwitchRow
@@ -45,39 +46,39 @@ fun SystemScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AuraColors.PureBlack),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    text = "Controller & Diagnostics",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "System",
+                    style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Phase 1/2 timing, Vector IPC, and device verification",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Timing, Vector bridge, and diagnostics",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         item {
-            AuraSectionLabel("Phase 1 Lifecycle Timing")
+            AuraSectionLabel("Lifecycle Timing")
             AuraCard {
                 AuraSliderRow(
-                    title = "Off-Transition Debounce",
-                    valueLabel = "${settings.offDebounceMs / 1000f}s",
-                    value = (settings.offDebounceMs / 1000f),
+                    title = "Off Debounce",
+                    valueLabel = "${settings.offDebounceMs / 1000}s",
+                    value = settings.offDebounceMs / 1000f,
                     valueRange = 0f..15f,
                     steps = 14,
                     onValueChange = { secs ->
-                        onUpdateSettings { it.copy(offDebounceMs = (secs.roundToInt() * 1000)) }
+                        onUpdateSettings { it.copy(offDebounceMs = secs.roundToInt() * 1000) }
                     }
                 )
                 AuraSliderRow(
-                    title = "Turn Off After Paused",
+                    title = "Pause Auto-Off",
                     valueLabel = if (settings.pauseTimeoutMinutes == 0) "Never" else "${settings.pauseTimeoutMinutes} min",
                     value = settings.pauseTimeoutMinutes.toFloat(),
                     valueRange = 0f..60f,
@@ -85,15 +86,16 @@ fun SystemScreen(
                         onUpdateSettings { it.copy(pauseTimeoutMinutes = mins.roundToInt()) }
                     }
                 )
+                AuraDivider()
                 AuraSwitchRow(
                     title = "Wake-Then-Sleep Cycle",
-                    subtitle = "Experimental: briefly wakes & sleeps if setting doze_always_on=1 while screen is already off leaves wakefulness Asleep",
+                    subtitle = "Experimental: wakes briefly if screen-off doze doesn't start immediately",
                     checked = settings.wakeSleepCycle,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(wakeSleepCycle = v) } }
                 )
                 AuraSwitchRow(
-                    title = "Verbose Debug Logs",
-                    subtitle = "Logs media transitions and hook resolution under tag AuraAOD",
+                    title = "Verbose Logs",
+                    subtitle = "Logs transitions under tag AuraAOD",
                     checked = settings.verboseLogs,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(verboseLogs = v) } }
                 )
@@ -101,7 +103,7 @@ fun SystemScreen(
         }
 
         item {
-            AuraSectionLabel("Vector / LibXposed Status")
+            AuraSectionLabel("Vector Status")
             AuraCard {
                 DiagRow("Connected", if (vectorStatus.connected) "Yes" else "No")
                 if (vectorStatus.connected) {
@@ -113,17 +115,20 @@ fun SystemScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (vectorStatus.connected && !vectorStatus.hasSystemUiScope) {
-                        Button(onClick = onRequestScope, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = onRequestScope,
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
                             Text("Request Scope")
                         }
                     }
                     OutlinedButton(
                         onClick = onHotReload,
                         enabled = vectorStatus.connected,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Text("Hot Reload")
                     }
@@ -136,24 +141,27 @@ fun SystemScreen(
             AuraCard {
                 DiagRow("Device", diagnostics.deviceModel)
                 DiagRow("Android", "${diagnostics.androidVersion} (API ${diagnostics.apiLevel})")
-                DiagRow("config_dozeAlwaysOnDisplayAvailable", diagnostics.aodConfigAvailable.toString())
-                DiagRow("Current doze_always_on", diagnostics.currentDozeAlwaysOn.toString())
-                DiagRow("Lockscreen Private Allowed", diagnostics.lockscreenAllowPrivate.toString())
+                DiagRow("AOD Config Flag", diagnostics.aodConfigAvailable.toString())
+                DiagRow("doze_always_on", diagnostics.currentDozeAlwaysOn.toString())
+                DiagRow("Private Lockscreen", if (diagnostics.lockscreenAllowPrivate) "Allowed" else "Hidden")
                 if (!diagnostics.aodConfigAvailable) {
                     Text(
-                        text = "Tip: Install the optional ksu-overlay KernelSU module to set config_dozeAlwaysOnDisplayAvailable=true.",
+                        text = "Install the optional KernelSU overlay to enable config_dozeAlwaysOnDisplayAvailable.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AuraColors.StatusWarn
                     )
                 }
-                OutlinedButton(onClick = onRefreshDiagnostics, modifier = Modifier.fillMaxWidth()) {
-                    Text("Refresh Device Check")
+                OutlinedButton(
+                    onClick = onRefreshDiagnostics,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Refresh Check")
                 }
             }
         }
 
         item {
-            AuraSectionLabel("Dev Loop & Verification")
+            AuraSectionLabel("Commands")
             AuraCard {
                 AuraCommandRow(
                     title = "Reload SystemUI hooks",
@@ -166,36 +174,9 @@ fun SystemScreen(
                     onCopied = { onShowMessage("Copied: $it") }
                 )
                 AuraCommandRow(
-                    title = "Verify Dozing & DOZE display state",
+                    title = "Verify Dozing & DOZE display",
                     command = SystemDiagnostics.CMD_VERIFY_POWER,
                     onCopied = { onShowMessage("Copied: $it") }
-                )
-                AuraCommandRow(
-                    title = "Root fallback (AOD off)",
-                    command = SystemDiagnostics.CMD_FALLBACK_AOD_OFF,
-                    onCopied = { onShowMessage("Copied: $it") }
-                )
-            }
-        }
-
-        item {
-            AuraSectionLabel("Safety & Roadmap")
-            AuraCard {
-                Text(
-                    text = "System Rules Respected",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Aura only toggles Settings.Secure.doze_always_on for the current user. Battery saver, low battery, AOD schedules, pocket/face-down sensors, and charging-only options stay in full control.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Phase 3 (Optional): SurfaceControlViewHost live UI will be added only after Phase 1 & Phase 2 are verified on AxionOS 16 / POCO X7 Pro. KernelSU safe mode disables all modules as last-resort recovery.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -212,13 +193,13 @@ private fun DiagRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
     }

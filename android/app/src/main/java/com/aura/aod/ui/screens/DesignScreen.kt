@@ -16,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aura.aod.data.AuraUiSettings
 import com.aura.aod.ui.components.AuraCard
+import com.aura.aod.ui.components.AuraDivider
 import com.aura.aod.ui.components.AuraSectionLabel
 import com.aura.aod.ui.components.AuraSliderRow
 import com.aura.aod.ui.components.AuraSwitchRow
 import com.aura.aod.ui.theme.AuraColors
 import kotlin.math.roundToInt
+
+private val STROKE_LABELS = listOf("Thin", "Regular", "Medium", "SemiBold", "Bold+")
 
 @Composable
 fun DesignScreen(
@@ -31,53 +34,68 @@ fun DesignScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AuraColors.PureBlack),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    text = "AOD Appearance",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "Design",
+                    style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Pure OLED black canvas tuned for low average pixel level",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Tune aura motion, lyrics, and safe margins",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         item {
-            AuraSectionLabel("Aura & Luminance")
+            AuraSectionLabel("Aura & Motion")
             AuraCard {
-                AuraSliderRow(
-                    title = "AOD Brightness (APL)",
-                    valueLabel = "${settings.aodBrightnessPercent}%",
-                    value = settings.aodBrightnessPercent.toFloat(),
-                    valueRange = 20f..85f,
-                    onValueChange = { v -> onUpdateSettings { it.copy(aodBrightnessPercent = v.roundToInt()) } }
+                AuraSwitchRow(
+                    title = "Dynamic AOD Mode",
+                    subtitle = "Live moving aura, synced lyrics, ticking progress & controls (uses more battery than static mode)",
+                    checked = settings.dynamicAodMode,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(dynamicAodMode = v) } }
+                )
+                AuraDivider()
+                AuraSwitchRow(
+                    title = "Background Aura",
+                    subtitle = "Animated ambient glow tinted from album art",
+                    checked = settings.showBgAura,
+                    enabled = !settings.minimalMode,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(showBgAura = v) } }
                 )
                 AuraSliderRow(
-                    title = "Ambient Aura Intensity",
+                    title = "Aura Intensity",
                     valueLabel = "${settings.auraIntensityPercent}%",
                     value = settings.auraIntensityPercent.toFloat(),
                     valueRange = 0f..100f,
-                    enabled = !settings.minimalMode,
+                    enabled = settings.showBgAura && !settings.minimalMode,
                     onValueChange = { v -> onUpdateSettings { it.copy(auraIntensityPercent = v.roundToInt()) } }
                 )
                 AuraSliderRow(
-                    title = "Film Grain Texture",
+                    title = "Film Grain",
                     valueLabel = "${settings.grainPercent}%",
                     value = settings.grainPercent.toFloat(),
                     valueRange = 0f..100f,
-                    enabled = !settings.minimalMode,
+                    enabled = settings.showBgAura && !settings.minimalMode,
                     onValueChange = { v -> onUpdateSettings { it.copy(grainPercent = v.roundToInt()) } }
                 )
+                AuraSliderRow(
+                    title = "Overall Brightness",
+                    valueLabel = "${settings.aodBrightnessPercent}%",
+                    value = settings.aodBrightnessPercent.toFloat(),
+                    valueRange = 20f..100f,
+                    onValueChange = { v -> onUpdateSettings { it.copy(aodBrightnessPercent = v.roundToInt()) } }
+                )
+                AuraDivider()
                 AuraSwitchRow(
                     title = "Minimal Text-Only Mode",
-                    subtitle = "Disables ambient aura & lyrics for minimum OLED power",
+                    subtitle = "Hides aura and lyrics for lowest OLED draw",
                     checked = settings.minimalMode,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(minimalMode = v) } }
                 )
@@ -85,46 +103,95 @@ fun DesignScreen(
         }
 
         item {
-            AuraSectionLabel("Elements")
+            AuraSectionLabel("Lyrics")
             AuraCard {
                 AuraSwitchRow(
-                    title = "Show Clock",
-                    subtitle = "Static thin clock refreshed on minute tick",
+                    title = "Show Synced Lyrics",
+                    subtitle = "Fetched via lrclib.net once per track change",
+                    checked = settings.showLyrics,
+                    enabled = !settings.minimalMode,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(showLyrics = v) } }
+                )
+                AuraSliderRow(
+                    title = "Font Size",
+                    valueLabel = "${settings.lyricTextSizeSp} sp",
+                    value = settings.lyricTextSizeSp.toFloat(),
+                    valueRange = 16f..34f,
+                    enabled = settings.showLyrics && !settings.minimalMode,
+                    onValueChange = { v -> onUpdateSettings { it.copy(lyricTextSizeSp = v.roundToInt()) } }
+                )
+                AuraSliderRow(
+                    title = "Font Stroke / Weight",
+                    valueLabel = STROKE_LABELS[settings.lyricStrokeLevel.coerceIn(0, 4)],
+                    value = settings.lyricStrokeLevel.toFloat(),
+                    valueRange = 0f..4f,
+                    steps = 3,
+                    enabled = settings.showLyrics && !settings.minimalMode,
+                    onValueChange = { v -> onUpdateSettings { it.copy(lyricStrokeLevel = v.roundToInt()) } }
+                )
+                AuraSliderRow(
+                    title = "Line Width",
+                    valueLabel = "${settings.lyricWidthPercent}%",
+                    value = settings.lyricWidthPercent.toFloat(),
+                    valueRange = 50f..90f,
+                    enabled = settings.showLyrics && !settings.minimalMode,
+                    onValueChange = { v -> onUpdateSettings { it.copy(lyricWidthPercent = v.roundToInt()) } }
+                )
+            }
+        }
+
+        item {
+            AuraSectionLabel("Layout & Controls")
+            AuraCard {
+                AuraSwitchRow(
+                    title = "Clock",
                     checked = settings.showClock,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(showClock = v) } }
                 )
                 AuraSwitchRow(
                     title = "24-Hour Format",
-                    subtitle = "Uses HH:mm instead of h:mm",
                     checked = settings.clock24h,
                     enabled = settings.showClock,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(clock24h = v) } }
                 )
                 AuraSwitchRow(
                     title = "Show Date",
-                    subtitle = "Subtle uppercase date beneath the clock",
                     checked = settings.showDate,
                     enabled = settings.showClock,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(showDate = v) } }
                 )
+                AuraDivider()
                 AuraSwitchRow(
-                    title = "Show Progress Bar",
-                    subtitle = "Ultra-thin static bar updated on track change & minute tick",
+                    title = "Progress Bar",
                     checked = settings.showProgress,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(showProgress = v) } }
                 )
                 AuraSwitchRow(
-                    title = "Synced Lyrics Snapshot (lrclib.net)",
-                    subtitle = "Opt-in HTTPS fetch once per track change; zero polling during doze",
-                    checked = settings.showLyrics,
-                    enabled = !settings.minimalMode,
-                    onCheckedChange = { v -> onUpdateSettings { it.copy(showLyrics = v) } }
+                    title = "Playback Buttons",
+                    subtitle = "Minimal Previous / Play-Pause / Next controls",
+                    checked = settings.showControls,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(showControls = v) } }
+                )
+                AuraDivider()
+                AuraSliderRow(
+                    title = "Top Safe Padding",
+                    valueLabel = "${settings.topOffsetDp} dp",
+                    value = settings.topOffsetDp.toFloat(),
+                    valueRange = 0f..96f,
+                    onValueChange = { v -> onUpdateSettings { it.copy(topOffsetDp = v.roundToInt()) } }
+                )
+                AuraSliderRow(
+                    title = "Bottom Safe Padding",
+                    valueLabel = "${settings.bottomOffsetDp} dp",
+                    value = settings.bottomOffsetDp.toFloat(),
+                    valueRange = 0f..140f,
+                    onValueChange = { v -> onUpdateSettings { it.copy(bottomOffsetDp = v.roundToInt()) } }
                 )
             }
         }
 
         item {
-            AuraSectionLabel("Burn-In & Privacy")
+            AuraSectionLabel("Burn-In, Privacy & Theme")
             AuraCard {
                 AuraSliderRow(
                     title = "Max Horizontal Shift",
@@ -140,21 +207,16 @@ fun DesignScreen(
                     valueRange = 0f..48f,
                     onValueChange = { v -> onUpdateSettings { it.copy(burnInMaxY = v.roundToInt()) } }
                 )
+                AuraDivider()
                 AuraSwitchRow(
                     title = "Hide Sensitive Content",
-                    subtitle = "Redacts title, artist & lyrics on secure lockscreen when private notifications are hidden",
+                    subtitle = "Redacts track & lyrics on secure lockscreen when private notifications are hidden",
                     checked = settings.hideOnSensitive,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(hideOnSensitive = v) } }
                 )
-            }
-        }
-
-        item {
-            AuraSectionLabel("Settings App Theme")
-            AuraCard {
                 AuraSwitchRow(
-                    title = "Material You Dynamic Color",
-                    subtitle = "Uses wallpaper accent colors on Android 12+ over pure OLED black",
+                    title = "Material You Accent",
+                    subtitle = "Uses wallpaper colors on Android 12+",
                     checked = settings.useDynamicColor,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(useDynamicColor = v) } }
                 )

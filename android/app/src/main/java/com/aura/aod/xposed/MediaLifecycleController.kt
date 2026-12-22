@@ -38,7 +38,10 @@ data class ActiveMediaSnapshot(
         return if (durationMs > 0L) estimated.coerceAtMost(durationMs) else estimated
     }
 
-    fun trackSignature(): String = "$packageName|$title|$artist|$durationMs|$isPlaying"
+    fun trackSignature(): String {
+        val artHash = if (albumArtThumb != null && !albumArtThumb.isRecycled) albumArtThumb.generationId else 0
+        return "$packageName|$title|$artist|$durationMs|$isPlaying|$artHash"
+    }
 }
 
 /**
@@ -170,6 +173,41 @@ class MediaLifecycleController(
     fun isMusicActive(): Boolean = musicActive
 
     fun getCurrentSnapshot(): ActiveMediaSnapshot? = currentSnapshot
+
+    fun skipToPrevious() {
+        val controller = findBestActiveController(configProvider()) ?: return
+        try {
+            controller.transportControls.skipToPrevious()
+            AuraLog.d("Dispatched skipToPrevious to ${controller.packageName}")
+        } catch (t: Throwable) {
+            AuraLog.w("skipToPrevious failed", t)
+        }
+    }
+
+    fun togglePlayPause() {
+        val controller = findBestActiveController(configProvider()) ?: return
+        try {
+            if (isActivelyPlaying(controller.playbackState)) {
+                controller.transportControls.pause()
+                AuraLog.d("Dispatched pause to ${controller.packageName}")
+            } else {
+                controller.transportControls.play()
+                AuraLog.d("Dispatched play to ${controller.packageName}")
+            }
+        } catch (t: Throwable) {
+            AuraLog.w("togglePlayPause failed", t)
+        }
+    }
+
+    fun skipToNext() {
+        val controller = findBestActiveController(configProvider()) ?: return
+        try {
+            controller.transportControls.skipToNext()
+            AuraLog.d("Dispatched skipToNext to ${controller.packageName}")
+        } catch (t: Throwable) {
+            AuraLog.w("skipToNext failed", t)
+        }
+    }
 
     private fun registerReceivers() {
         val filter = IntentFilter().apply {
